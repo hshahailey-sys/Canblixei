@@ -1,0 +1,49 @@
+plugins { id 'com.android.application' }
+
+// The game files live in ../www (built by the game's build step). They are copied into the APK as assets/www.
+// Server address for multiplayer: pass -PserverUrl=wss://your-server.example.com  (or edit ../www/config.js).
+def serverUrl = (project.findProperty('serverUrl') ?: System.getenv('CANBLIXE_SERVER') ?: '').toString().trim()
+
+android {
+    namespace 'app.canblixe'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'app.canblixe'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    signingConfigs {
+        // Optional release signing: set CBX_KEYSTORE (path), CBX_KEYSTORE_PASSWORD, CBX_KEY_ALIAS, CBX_KEY_PASSWORD
+        if (System.getenv('CBX_KEYSTORE')) {
+            release {
+                storeFile file(System.getenv('CBX_KEYSTORE'))
+                storePassword System.getenv('CBX_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('CBX_KEY_ALIAS')
+                keyPassword System.getenv('CBX_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv('CBX_KEYSTORE')) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    sourceSets { main { assets.srcDirs += ["$buildDir/generated/cbxAssets"] } }
+    lint { abortOnError false }
+}
+
+tasks.register('copyGame', Copy) {
+    from("$rootDir/../www") { into 'www' }
+    into "$buildDir/generated/cbxAssets"
+    doLast {
+        if (serverUrl) {
+            def cfg = new File("$buildDir/generated/cbxAssets/www/config.js")
+            cfg.text = "window.CANBLIXE_SERVER = ${groovy.json.JsonOutput.toJson(serverUrl)};\n"
+        }
+    }
+}
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn 'copyGame' }
